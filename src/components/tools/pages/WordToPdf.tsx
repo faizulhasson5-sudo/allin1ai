@@ -27,6 +27,12 @@ export default function WordToPdf() {
       const result = await mammoth.extractRawText({ arrayBuffer });
       const text = result.value;
 
+      if (!text.trim()) {
+        setStatus("No text found in the document.");
+        setProcessing(false);
+        return;
+      }
+
       setStatus("Creating PDF...");
       const pdfDoc = await PDFDocument.create();
       const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -83,9 +89,9 @@ export default function WordToPdf() {
       a.click();
       URL.revokeObjectURL(url);
       setStatus("Done! File downloaded.");
-    } catch (error) {
+    } catch (error: any) {
       console.error("Word to PDF Error:", error);
-      setStatus("Error processing file.");
+      setStatus("Error: " + (error.message || "Failed to process file."));
     } finally {
       setProcessing(false);
     }
@@ -107,8 +113,15 @@ export default function WordToPdf() {
             </div>
           )}
           {status && !processing && (
-            <div className="rounded-xl bg-success/5 border border-success/20 p-4 text-center">
-              <p className="text-sm text-success font-medium">{status}</p>
+            <div className={`rounded-xl p-4 text-center ${
+              status.startsWith("Done") ? "bg-success/5 border border-success/20" : 
+              status.startsWith("Error") ? "bg-danger/5 border border-danger/20" : 
+              "bg-primary/5 border border-primary/20"
+            }`}>
+              <p className={`text-sm font-medium ${
+                status.startsWith("Done") ? "text-success" : 
+                status.startsWith("Error") ? "text-danger" : "text-primary"
+              }`}>{status}</p>
             </div>
           )}
         </div>

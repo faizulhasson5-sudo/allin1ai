@@ -18,27 +18,14 @@ export default function PdfToText() {
     setProgress(0);
 
     try {
-      const pdfjsLib = await import("pdfjs-dist");
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
-
-      const file = files[0];
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const totalPages = pdf.numPages;
-      let fullText = "";
-
-      for (let i = 1; i <= totalPages; i++) {
-        setProgress((i / totalPages) * 100);
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-        const pageText = textContent.items.map((item: any) => item.str).join(" ");
-        fullText += `--- Page ${i} ---\n${pageText}\n\n`;
-      }
-
-      setResult(fullText);
-    } catch (error) {
+      const { extractTextFromPdfWithProgress } = await import("@/lib/pdf-utils");
+      const { text } = await extractTextFromPdfWithProgress(files[0], (page, total) => {
+        setProgress((page / total) * 100);
+      });
+      setResult(text);
+    } catch (error: any) {
       console.error("PDF Error:", error);
-      setResult("Error processing PDF. Please ensure the file is valid.");
+      setResult("Error processing PDF: " + (error.message || "Please ensure the file is valid."));
     } finally {
       setProcessing(false);
     }

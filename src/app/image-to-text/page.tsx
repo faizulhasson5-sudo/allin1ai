@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { createWorker } from "tesseract.js";
+import { createWorker, OEM } from "tesseract.js";
 import { ScanText, Copy, Download, Check } from "lucide-react";
 import ToolPageLayout from "@/components/tools/ToolPageLayout";
 import FileUpload from "@/components/tools/FileUpload";
@@ -53,8 +53,8 @@ export default function ImageToTextPage() {
     reader.readAsDataURL(file);
 
     try {
-      const worker = await createWorker(language, 1, {
-        logger: (m) => {
+      const worker = await createWorker(language, OEM.LSTM_ONLY, {
+        logger: (m: any) => {
           if (m.status === "recognizing text") {
             setProgress((m.progress || 0) * 100);
             setStatus("Recognizing text...");
@@ -73,9 +73,9 @@ export default function ImageToTextPage() {
       setProgress(100);
       setStatus("Done!");
       await worker.terminate();
-    } catch (error) {
+    } catch (error: any) {
       console.error("OCR Error:", error);
-      setStatus("Error processing image. Please try again.");
+      setStatus("Error processing image. " + (error.message || "Please try again."));
     } finally {
       setProcessing(false);
     }
@@ -121,7 +121,7 @@ export default function ImageToTextPage() {
           </div>
 
           <FileUpload
-            accept="image/*,.pdf"
+            accept="image/*"
             onFilesSelect={handleFiles}
           />
 
@@ -167,7 +167,7 @@ export default function ImageToTextPage() {
           <div className="flex h-full min-h-[300px] flex-col items-center justify-center text-center">
             <ScanText className="h-12 w-12 text-muted/30 mb-3" />
             <p className="text-sm text-muted">Upload an image to extract text</p>
-            <p className="text-xs text-muted/70 mt-1">Supports JPG, PNG, GIF, BMP, WebP, PDF</p>
+            <p className="text-xs text-muted/70 mt-1">Supports JPG, PNG, GIF, BMP, WebP</p>
           </div>
         )
       }

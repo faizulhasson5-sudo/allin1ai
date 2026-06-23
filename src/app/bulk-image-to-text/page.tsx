@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { createWorker } from "tesseract.js";
+import { useState, useCallback, useRef } from "react";
 import { Layers, FileDown, Copy, Check, X } from "lucide-react";
 import ToolPageLayout from "@/components/tools/ToolPageLayout";
 import ProgressBar from "@/components/ui/ProgressBar";
@@ -18,29 +17,28 @@ export default function BulkImageToTextPage() {
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState("");
   const [copied, setCopied] = useState(false);
+  const fileInputRef = useRef<File[]>([]);
 
   const handleFiles = useCallback((fileList: FileList | null) => {
     if (!fileList) return;
-    const newFiles: ProcessedFile[] = Array.from(fileList).slice(0, 1000).map((f) => ({
+    const imageFiles = Array.from(fileList).filter((f) => f.type.startsWith("image/")).slice(0, 1000);
+    fileInputRef.current = imageFiles;
+    setFiles(imageFiles.map((f) => ({
       name: f.name,
       text: "",
       status: "pending" as const,
-    }));
-    setFiles(newFiles);
+    })));
   }, []);
 
   const processAll = async () => {
     if (files.length === 0) return;
     setProcessing(true);
 
-    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
-    if (!fileInput?.files) return;
-
-    const allFiles = Array.from(fileInput.files).slice(0, 1000);
+    const allFiles = fileInputRef.current;
     let processed = 0;
 
     try {
-      const worker = await createWorker("eng");
+      const { ocrImage } = await import("@/lib/ocr-utils");
 
       for (let i = 0; i < allFiles.length; i++) {
         setFiles((prev) =>
@@ -50,24 +48,26 @@ export default function BulkImageToTextPage() {
         setProgress(((i + 1) / allFiles.length) * 100);
 
         try {
-          const { data } = await worker.recognize(allFiles[i]);
+          const text = await ocrImage(allFiles[i], "eng");
           setFiles((prev) =>
             prev.map((f, idx) =>
-              idx === i ? { ...f, text: data.text, status: "done" } : f
+              idx === i ? { ...f, text, status: "done" } : f
             )
           );
           processed++;
         } catch {
           setFiles((prev) =>
-            prev.map((f, idx) => (idx === i ? { ...f, status: "error" } : f))
+            prev.map((f, idx) =>
+              idx === i ? { ...f, status: "error" } : f
+            )
           );
         }
       }
 
-      await worker.terminate();
-      setStatus(`Done! Processed ${processed} files.`);
-    } catch (error) {
+      setStatus(`Done! Processed ${processed} of ${allFiles.length} files.`);
+    } catch (error: any) {
       console.error("Bulk OCR Error:", error);
+      setStatus("Error: " + (error.message || "Failed to process files."));
     } finally {
       setProcessing(false);
     }
@@ -123,7 +123,7 @@ export default function BulkImageToTextPage() {
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-foreground">{files.length} files selected</span>
                 <button
-                  onClick={() => setFiles([])}
+                  onClick={() => { setFiles([]); fileInputRef.current = []; }}
                   className="text-sm text-muted hover:text-danger"
                 >
                   Clear
@@ -141,7 +141,7 @@ export default function BulkImageToTextPage() {
                       file.status === "processing" ? "text-primary" :
                       file.status === "error" ? "text-danger" : "text-muted"
                     }`}>
-                      {file.status === "done" ? "✓" : file.status === "processing" ? "..." : file.status === "error" ? "✕" : "—"}
+                      {file.status === "done" ? "Done" : file.status === "processing" ? "Processing..." : file.status === "error" ? "Failed" : "Pending"}
                     </span>
                   </div>
                 ))}

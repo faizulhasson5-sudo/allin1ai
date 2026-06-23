@@ -15,43 +15,40 @@ export default function PdfToHtml() {
     setProcessing(true);
 
     try {
-      const pdfjsLib = await import("pdfjs-dist");
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+      const { extractTextFromPdf } = await import("@/lib/pdf-utils");
+      const { pages } = await extractTextFromPdf(files[0]);
 
-      const file = files[0];
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      let html = "<!DOCTYPE html>\n<html>\n<head>\n<title>Converted PDF</title>\n</head>\n<body>\n";
+      let html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Converted PDF</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; line-height: 1.6; color: #333; }
+  .page { margin-bottom: 30px; padding-bottom: 20px; border-bottom: 2px solid #eee; }
+  .page:last-child { border-bottom: none; }
+  h2 { color: #6366f1; font-size: 18px; margin-bottom: 10px; }
+  p { margin: 8px 0; }
+</style>
+</head>
+<body>
+`;
 
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-        html += `<div class="page" style="margin-bottom: 20px; padding: 10px; border-bottom: 1px solid #ccc;">\n`;
-        html += `<h3>Page ${i}</h3>\n`;
-
-        let lastY = 0;
-        let lineText = "";
-
-        for (const item of textContent.items as any[]) {
-          if (lastY !== 0 && Math.abs(item.transform[5] - lastY) > 5) {
-            if (lineText.trim()) {
-              html += `<p>${lineText.trim()}</p>\n`;
-            }
-            lineText = "";
-          }
-          lineText += item.str + " ";
-          lastY = item.transform[5];
+      pages.forEach((pageText, i) => {
+        html += `<div class="page">\n<h2>Page ${i + 1}</h2>\n`;
+        const paragraphs = pageText.split("\n").filter((l) => l.trim());
+        for (const para of paragraphs) {
+          html += `<p>${para.trim()}</p>\n`;
         }
-        if (lineText.trim()) {
-          html += `<p>${lineText.trim()}</p>\n`;
-        }
-        html += "</div>\n";
-      }
+        html += `</div>\n`;
+      });
 
-      html += "</body>\n</html>";
+      html += `</body>\n</html>`;
       setResult(html);
-    } catch (error) {
+    } catch (error: any) {
       console.error("PDF to HTML Error:", error);
+      setResult("Error: " + (error.message || "Failed to convert PDF."));
     } finally {
       setProcessing(false);
     }
@@ -105,11 +102,11 @@ export default function PdfToHtml() {
             <div className="flex gap-2">
               <button onClick={copyToClipboard} className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-secondary">
                 {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-                {copied ? "Copied!" : "Copy"}
+                {copied ? "Copied!" : "Copy HTML"}
               </button>
               <button onClick={downloadHtml} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover">
                 <Download className="h-4 w-4" />
-                Download
+                Download HTML
               </button>
             </div>
           </div>

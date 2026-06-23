@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { FileOutput, Download } from "lucide-react";
+import { FileOutput } from "lucide-react";
 import ToolPageLayout from "@/components/tools/ToolPageLayout";
 import FileUpload from "@/components/tools/FileUpload";
 
@@ -15,54 +15,35 @@ export default function PdfToWord() {
     setStatus("Extracting text from PDF...");
 
     try {
-      const [pdfjsLib, docxModule, fileSaver] = await Promise.all([
-        import("pdfjs-dist"),
+      const [{ extractTextFromPdf }, docxModule, fileSaver] = await Promise.all([
+        import("@/lib/pdf-utils"),
         import("docx"),
         import("file-saver"),
       ]);
 
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
-
       const { Document, Packer, Paragraph, TextRun } = docxModule;
       const { saveAs } = fileSaver;
 
-      const file = files[0];
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const paragraphs: any[] = [];
+      const { text } = await extractTextFromPdf(files[0]);
 
-      for (let i = 1; i <= pdf.numPages; i++) {
-        setStatus(`Processing page ${i} of ${pdf.numPages}...`);
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-
-        let lastY = 0;
-        let lineText = "";
-
-        for (const item of textContent.items as any[]) {
-          if (lastY !== 0 && Math.abs(item.transform[5] - lastY) > 5) {
-            if (lineText.trim()) {
-              paragraphs.push(new Paragraph({ children: [new TextRun(lineText.trim())] }));
-            }
-            lineText = "";
-          }
-          lineText += item.str + " ";
-          lastY = item.transform[5];
-        }
-        if (lineText.trim()) {
-          paragraphs.push(new Paragraph({ children: [new TextRun(lineText.trim())] }));
-        }
-        paragraphs.push(new Paragraph({ children: [] }));
+      if (!text.trim()) {
+        setStatus("No text found in the PDF.");
+        setProcessing(false);
+        return;
       }
 
       setStatus("Creating Word document...");
+      const paragraphs = text.split("\n").filter((l) => l.trim()).map(
+        (line) => new Paragraph({ children: [new TextRun(line)] })
+      );
+
       const doc = new Document({ sections: [{ children: paragraphs }] });
       const blob = await Packer.toBlob(doc);
       saveAs(blob, "converted.docx");
       setStatus("Done! File downloaded.");
-    } catch (error) {
+    } catch (error: any) {
       console.error("PDF to Word Error:", error);
-      setStatus("Error processing file.");
+      setStatus("Error: " + (error.message || "Failed to process file."));
     } finally {
       setProcessing(false);
     }
@@ -84,8 +65,15 @@ export default function PdfToWord() {
             </div>
           )}
           {status && !processing && (
-            <div className="rounded-xl bg-success/5 border border-success/20 p-4 text-center">
-              <p className="text-sm text-success font-medium">{status}</p>
+            <div className={`rounded-xl p-4 text-center ${
+              status.startsWith("Done") ? "bg-success/5 border border-success/20" : 
+              status.startsWith("Error") ? "bg-danger/5 border border-danger/20" : 
+              "bg-primary/5 border border-primary/20"
+            }`}>
+              <p className={`text-sm font-medium ${
+                status.startsWith("Done") ? "text-success" : 
+                status.startsWith("Error") ? "text-danger" : "text-primary"
+              }`}>{status}</p>
             </div>
           )}
         </div>
